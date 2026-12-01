@@ -1,0 +1,50 @@
+name: Publicar posts agendados
+
+# Quem publica é o Railway (PUBLICAR=1). Este workflow fica só manual, para simular.
+on:
+  workflow_dispatch:
+    inputs:
+      simular:
+        description: "Só simular (não publica nada)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publicar-instagram-casa-duquesa
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Conferir conta conectada
+        if: ${{ inputs.simular }}
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ vars.IG_USER_ID }}
+        run: python3 scheduler.py conta
+
+      - name: Publicar
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          IG_USER_ID: ${{ vars.IG_USER_ID }}
+          MEDIA_BASE_URL: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/midia/
+        run: python3 scheduler.py publicar ${{ inputs.simular && '--simular' || '' }}
+
+      - name: Salvar registro de publicações
+        if: always()
+        run: |
+          [ -f publicados.json ] || exit 0
+          git add publicados.json
+          git diff --cached --quiet && exit 0
+          git config user.name "agendador-instagram"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Registro de publicações"
+          git pull --rebase
+          git push
